@@ -1,0 +1,66 @@
+{#
+SPDX-FileCopyrightText: 2025 Alexander Anisimov
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+[Unit]
+Description=Lampac ({{ lampac_identifier }})
+{% for service in lampac_systemd_required_services_list %}
+Requires={{ service }}
+After={{ service }}
+{% endfor %}
+{% for service in lampac_systemd_wanted_services_list %}
+Wants={{ service }}
+{% endfor %}
+DefaultDependencies=no
+
+[Service]
+Type=simple
+Environment="HOME={{ devture_systemd_docker_base_systemd_unit_home_path }}"
+ExecStartPre=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} stop -t {{ devture_systemd_docker_base_container_stop_grace_time_seconds }} {{ lampac_identifier }} 2>/dev/null || true'
+ExecStartPre=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} rm {{ lampac_identifier }} 2>/dev/null || true'
+
+{#
+  Root access with write permission is required for extracting tarball and
+  changing file mode. See: https://github.com/YOURLS/containers/blob/main/images/lampac/Dockerfile.template
+#}
+ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
+      --rm \
+      --name={{ lampac_identifier }} \
+      --log-driver=none \
+      --cap-drop=ALL \
+      --cap-add=CHOWN \
+      --cap-add=DAC_OVERRIDE \
+      --cap-add=FOWNER \
+      --cap-add=SETGID \
+      --cap-add=SETUID \
+      --network={{ lampac_container_network }} \
+      {% if lampac_container_http_host_bind_port %}
+      -p {{ lampac_container_http_host_bind_port }}:{{ lampac_container_http_port }} \
+      {% endif %}
+      --env-file={{ lampac_base_path }}/env \
+      --label-file={{ lampac_base_path }}/labels \
+      {% for volume in lampac_container_additional_volumes %}
+      --mount type={{ volume.type | default('bind' if '/' in volume.src else 'volume') }},src={{ volume.src }},dst={{ volume.dst }}{{ (',' + volume.options) if volume.options is defined and volume.options else '' }} \
+      {% endfor %}
+      {% for arg in lampac_container_extra_arguments %}
+      {{ arg }} \
+      {% endfor %}
+      {{ lampac_container_image_self_build_name if lampac_container_image_self_build else lampac_container_image }}
+
+{% for network in lampac_container_additional_networks %}
+ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} network connect {{ network }} {{ lampac_identifier }}
+{% endfor %}
+
+ExecStart={{ devture_systemd_docker_base_host_command_docker }} start --attach {{ lampac_identifier }}
+
+ExecStop=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} stop -t {{ devture_systemd_docker_base_container_stop_grace_time_seconds }} {{ lampac_identifier }} 2>/dev/null || true'
+ExecStop=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} rm {{ lampac_identifier }} 2>/dev/null || true'
+
+Restart=always
+RestartSec=30
+SyslogIdentifier={{ lampac_identifier }}
+
+[Install]
+WantedBy=multi-user.target

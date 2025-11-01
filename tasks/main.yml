@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: 2025 Alexander Anisimov
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+- name: Perform Lampac installation tasks
+  when: lampac_enabled | bool
+  tags:
+    - setup-all
+    - setup-lampac
+    - install-all
+    - install-lampac
+  block:
+    - name: Validate Lampac configuration
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/validate_config.yml"
+    - name: Install Lampac
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/install.yml"
+
+- name: Perform Lampac uninstallation tasks
+  when: not lampac_enabled | bool
+  tags:
+    - setup-all
+    - setup-lampac
+  block:
+    - name: Uninstall Lampac
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/uninstall.yml"

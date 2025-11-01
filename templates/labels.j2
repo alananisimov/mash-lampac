@@ -1,0 +1,51 @@
+{#
+SPDX-FileCopyrightText: 2025 Alexander Anisimov
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+{% if lampac_container_labels_traefik_enabled %}
+traefik.enable=true
+
+{% if lampac_container_labels_traefik_docker_network %}
+traefik.docker.network={{ lampac_container_labels_traefik_docker_network }}
+{% endif %}
+
+{% set middlewares = [] %}
+
+{% if lampac_container_labels_traefik_path_prefix != '/' %}
+traefik.http.middlewares.{{ lampac_identifier }}-slashless-redirect.redirectregex.regex=({{ lampac_container_labels_traefik_path_prefix | quote }})$
+traefik.http.middlewares.{{ lampac_identifier }}-slashless-redirect.redirectregex.replacement=${1}/
+{% set middlewares = middlewares + [lampac_identifier + '-slashless-redirect'] %}
+{% endif %}
+
+{% if lampac_container_labels_traefik_path_prefix != '/' %}
+traefik.http.middlewares.{{ lampac_identifier }}-strip-prefix.stripprefix.prefixes={{ lampac_container_labels_traefik_path_prefix }}
+{% set middlewares = middlewares + [lampac_identifier + '-strip-prefix'] %}
+{% endif %}
+
+{% if lampac_container_labels_traefik_additional_response_headers.keys() | length > 0 %}
+{% for name, value in lampac_container_labels_traefik_additional_response_headers.items() %}
+traefik.http.middlewares.{{ lampac_identifier }}-add-headers.headers.customresponseheaders.{{ name }}={{ value }}
+{% endfor %}
+{% set middlewares = middlewares + [lampac_identifier + '-add-headers'] %}
+{% endif %}
+
+traefik.http.routers.{{ lampac_identifier }}.rule={{ lampac_container_labels_traefik_rule }}
+{% if lampac_container_labels_traefik_priority | int > 0 %}
+traefik.http.routers.{{ lampac_identifier }}.priority={{ lampac_container_labels_traefik_priority }}
+{% endif %}
+traefik.http.routers.{{ lampac_identifier }}.service={{ lampac_identifier }}
+{% if middlewares | length > 0 %}
+traefik.http.routers.{{ lampac_identifier }}.middlewares={{ middlewares | join(',') }}
+{% endif %}
+traefik.http.routers.{{ lampac_identifier }}.entrypoints={{ lampac_container_labels_traefik_entrypoints }}
+traefik.http.routers.{{ lampac_identifier }}.tls={{ lampac_container_labels_traefik_tls | to_json }}
+{% if lampac_container_labels_traefik_tls %}
+traefik.http.routers.{{ lampac_identifier }}.tls.certResolver={{ lampac_container_labels_traefik_tls_certResolver }}
+{% endif %}
+
+traefik.http.services.{{ lampac_identifier }}.loadbalancer.server.port={{ lampac_container_http_port }}
+{% endif %}
+
+{{ lampac_container_labels_additional_labels }}
